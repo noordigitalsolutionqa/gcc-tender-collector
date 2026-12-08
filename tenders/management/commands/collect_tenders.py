@@ -1,3 +1,5 @@
+from zoneinfo import ZoneInfo
+
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 from django.utils import timezone
@@ -28,5 +30,11 @@ class Command(BaseCommand):
                 self.stderr.write(run.error)
                 errors += 1
         Tender.objects.filter(status="open", deadline__lte=timezone.now()).update(status="closed")
+        now = timezone.now()
+        for source in Source.objects.filter(mapping__trust_future_closing_date=True):
+            Tender.objects.filter(
+                source=source, status="open", deadline__isnull=True,
+                closing_date__lt=now.astimezone(ZoneInfo(source.time_zone)).date(),
+            ).update(status="closed")
         if errors:
             raise CommandError(f"{errors} source import(s) had issues.")

@@ -28,10 +28,13 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch(url):
+def fetch(url, payload=None):
     if urlsplit(url).scheme != "https":
         raise ValueError("Collection requires an HTTPS source URL.")
-    request = Request(url, headers={"User-Agent": "GCCTenderCollector/1.0"})
+    headers = {"User-Agent": "GCCTenderCollector/1.0"}
+    if payload is not None:
+        headers["Content-Type"] = "application/json; charset=utf-8"
+    request = Request(url, headers=headers, data=json.dumps(payload).encode() if payload is not None else None)
     with build_opener(NoRedirect()).open(request, timeout=20) as response:
         data = response.read(LIMIT + 1)
     if len(data) > LIMIT:
@@ -109,8 +112,49 @@ def pdf_record(data, mapping):
     return result
 
 
+def bahrain_records(source, read):
+    # The public listing calls a read-only ASP.NET endpoint using JSON POST.
+    endpoint = "/Templates/TenderBoardWebService.aspx/GetCurrentPublicTender"
+    filters = {
+        "tenderNumber": "", "ministry": "0", "category": "0", "tendertype": "0",
+        "closingDate_filter": "", "publicTenderOnly": "true", "prequalificationOnly": "false",
+        "auctionOnly": "false", "sortingType": "0", "listPage": "mainList",
+        "smeTendersOnly": "false", "sectionName": "",
+    }
+    page_count = int(json.loads(read(urljoin(source.url, endpoint + "PageCount"), {**filters, "Page": "-1"}))["d"])
+    seen = set()
+    for page in range(1, min(page_count, 50) + 1):
+        if page > 1:
+            time.sleep(1)
+        result = json.loads(read(urljoin(source.url, endpoint + "ByPage"), {**filters, "Page": str(page)}))
+        document = BeautifulSoup(result["d"], "html.parser")
+        rows = document.select(".rows:has(a[href])")
+        if not rows:
+            raise ValueError(f"Bahrain returned no tender rows on page {page}.")
+        for row in rows:
+            link = row.select_one('a[href*="/TenderDetails/"]')
+            if not link:
+                continue
+            label = link.select_one("span")
+            reference = label.get_text(" ", strip=True) if label else ""
+            if not reference or reference in seen:
+                continue
+            seen.add(reference)
+            label.extract()
+            item = html_fields(row, {
+                "buyer": '[data-label="Purchasing Authority"]',
+                "deadline": '[data-label="Closing Date"]',
+            })
+            yield {**item, "reference": reference, "title": link.get_text(" ", strip=True), "url": link["href"]}, source.url
+    if page_count > 50:
+        raise ValueError("Bahrain listing exceeded the 50-page limit.")
+
+
 def records(source, read=fetch):
     mapping = source.mapping
+    if mapping.get("adapter") == "bahrain_public":
+        yield from bahrain_records(source, read)
+        return
     url = source.url
     seen = set()
     page_limit = min(int(mapping.get("max_pages", 1)), 50)
@@ -212,8 +256,12 @@ def save_record(source, raw, base):
     status = source.mapping.get("status_map", {}).get(raw_status, raw_status)
     if status == "open" or not status:
         status = "open" if deadline and deadline > timezone.now() else ("closed" if deadline else "review")
-    if status == "review" and closing_date and closing_date < timezone.now().astimezone(ZoneInfo(source.time_zone)).date():
-        status = "closed"
+    local_today = timezone.now().astimezone(ZoneInfo(source.time_zone)).date()
+    if status == "review" and closing_date:
+        if closing_date < local_today:
+            status = "closed"
+        elif closing_date > local_today and source.mapping.get("trust_future_closing_date"):
+            status = "open"
     if status not in {"open", "closed", "awarded", "cancelled"}:
         status = "review"
     description = field("description", 30000)
@@ -226,6 +274,8 @@ def save_record(source, raw, base):
         "deadline": deadline, "closing_date": closing_date, "original_deadline": original_deadline,
         "category": category, "tags": tags, "status": status,
     }
+    if source.mapping.get("auto_publish") and status == "open":
+        values["public"] = True
     with transaction.atomic():
         tender, created = Tender.objects.select_for_update().get_or_create(
             source=source, reference=reference, defaults=values,

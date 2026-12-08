@@ -117,3 +117,25 @@ class PortalTests(TestCase):
         self.assertContains(response, "Example authority")
         self.assertContains(response, "Inactive")
         self.assertContains(response, "United Arab Emirates")
+
+
+class AutomaticPublicationTests(TestCase):
+    def test_verified_future_date_can_publish_without_inventing_time(self):
+        from tenders.importer import save_record
+        source = Source.objects.create(
+            name="First-party listing", country="OM", buyer_type="government",
+            format="html", url="https://example.org/notice", time_zone="Asia/Muscat",
+            mapping={
+                "auto_publish": True, "trust_future_closing_date": True,
+                "closing_date": {"pattern": r"Closing: ([0-9-]+)", "format": "%d-%m-%Y"},
+            },
+        )
+        for reference, date in (("OPEN", "21-12-2090"), ("PAST", "21-12-2000"), ("UNKNOWN", "tbc")):
+            save_record(source, {"reference": reference, "title": "Tender", "deadline": f"Closing: {date}"}, source.url)
+        opened = Tender.objects.get(reference="OPEN")
+        self.assertTrue(opened.public)
+        self.assertEqual(opened.status, "open")
+        self.assertIsNone(opened.deadline)
+        self.assertEqual(opened.closing_date.isoformat(), "2090-12-21")
+        self.assertFalse(Tender.objects.get(reference="PAST").public)
+        self.assertFalse(Tender.objects.get(reference="UNKNOWN").public)

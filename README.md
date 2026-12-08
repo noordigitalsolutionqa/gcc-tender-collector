@@ -155,3 +155,28 @@ GCC_DIGEST_ENABLED=1 for the web process and the scheduler. Users opt in for
 each saved search and confirm ownership of their email address before receiving
 digests. Run `python manage.py send_tender_digests` from a single scheduler with
 a process lock. Live delivery requires your SMTP server configuration.
+
+## Enable automatic GCC imports
+
+After migrating, run:
+
+```sh
+python manage.py configure_gcc_sources --auto-publish
+python manage.py collect_tenders
+python manage.py watch_tenders
+```
+
+The first command enables verified mappings for Oman Esnad, UAE DEWA, Qatar
+Ashghal, Bahrain Tender Board, Kuwait Housing Authority, and Kuwait Oil Company. Kuwait Oil Company's
+sampled RFP notices are historical. Other source records appear on Coverage
+while they await working publisher listings. The initial import can take
+several minutes. On Termux, keep the watcher running in a separate session;
+use an always-on host for continuous operation.
+
+Auto-publishing is configured only for mapped public sources, and applies to
+open records with a confirmed future deadline or closing date. Records with an
+unknown date, or a date-only deadline on the current day, stay in review if
+they are returned again. The importer never invents a closing time. Private
+submissions still require staff review. Run configure_gcc_sources without the
+flag to disable new automatic publication for these sources. Already published
+records can be removed from the public catalogue in admin.
