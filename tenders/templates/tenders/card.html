@@ -1,7 +1,14 @@
 <article class="panel tender-card">
-<p class="eyebrow">{{ tender.get_country_display }} · {{ tender.get_buyer_type_display }}</p>
-<h3 dir="auto"><a href="{% url 'tender-detail' tender.pk %}">{{ tender.title }}</a></h3>
-<p class="muted" dir="auto">{{ tender.buyer }}</p>
-<p><span class="tag">{{ tender.category|default:"Unclassified" }}</span> <span class="tag">{{ tender.get_status_display }}</span></p>
-<p>{% include "tenders/closing.html" %}</p>
+<div class="tender-card-top">
+<p class="eyebrow">{{ tender.get_country_display }} · {{ tender.notice_type }}</p>
+<span class="tag status-{{ tender.status }}">{{ tender.get_status_display }}</span>
+</div>
+<h3 dir="auto"><a href="{% url 'tender-detail' tender.pk %}">{{ tender.english_title|default:tender.title }}</a></h3>
+{% if tender.english_title %}<p class="original-title" dir="auto">{{ tender.title }}</p>{% endif %}
+<dl class="card-meta">
+<dt>Buyer</dt><dd dir="auto">{{ tender.english_buyer|default:tender.buyer }}</dd>
+<dt>Reference</dt><dd dir="auto">{{ tender.reference }}</dd>
+<dt>Category</dt><dd>{{ tender.category|default:"Unclassified" }}</dd>
+</dl>
+<div class="card-footer"><span>{% include "tenders/closing.html" %}</span><a href="{% url 'tender-detail' tender.pk %}">Tender details</a></div>
 </article>

@@ -167,6 +167,8 @@ def bahrain_records(source, read):
             item = html_fields(row, {
                 "buyer": '[data-label="Purchasing Authority"]',
                 "deadline": '[data-label="Closing Date"]',
+                "published_date": '[data-label="Publish Date"]',
+                "purchase_before": '[data-label="Purchase Before"]',
             })
             yield {**item, "reference": reference, "title": link.get_text(" ", strip=True), "url": link["href"]}, source.url
     if page_count > 50:
@@ -382,6 +384,9 @@ def save_record(source, raw, base):
         match = re.search(reference_pattern, reference)
         reference = match.group(1) if match else ""
     title = field("title", 350)
+    title_pattern = source.mapping.get("full_title_pattern")
+    if title_pattern and (match := re.search(title_pattern, str(raw.get("full_title") or ""))):
+        title = match.group(1).strip()[:350] or title
     if not reference or not title:
         return "rejected"
 
@@ -410,7 +415,13 @@ def save_record(source, raw, base):
         status = "review"
     description = field("description", 30000)
     category, tags = classify(title, description)
+    publisher_details = {
+        key: field(key, 300)
+        for key in ("published_date", "purchase_before", "tender_fee", "bid_bond", "eligibility", "publisher_category")
+        if field(key, 300)
+    }
     values = {
+        "publisher_details": publisher_details,
         "title": title, "buyer": field("buyer", 200) or source.name,
         "country": source.country, "buyer_type": source.buyer_type,
         "description": description, "notice_type": field("notice_type", 40) or source.mapping.get("notice_type", "Tender"),
@@ -430,6 +441,9 @@ def save_record(source, raw, base):
             existing = {key: getattr(tender, key) for key in values}
             if existing == values:
                 return "unchanged"
+            for field_name in ("title", "buyer", "description"):
+                if getattr(tender, field_name) != values[field_name]:
+                    setattr(tender, f"english_{field_name}", "")
             for key, value in values.items():
                 setattr(tender, key, value)
             tender.save()

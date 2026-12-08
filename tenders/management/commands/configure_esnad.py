@@ -21,9 +21,15 @@ class Command(BaseCommand):
                 "fields": {
                     "reference": ":scope > td:nth-of-type(2) span",
                     "title": ":scope > td:nth-of-type(3)",
+                    "full_title": ":scope > td:nth-of-type(3) @onmouseover",
                     "buyer": ":scope > td:nth-of-type(4)",
                     "deadline": ":scope > td:nth-of-type(7)",
+                    "publisher_category": ":scope > td:nth-of-type(5)",
+                    "eligibility": ":scope > td:nth-of-type(6)",
+                    "tender_fee": ":scope > td:nth-of-type(8)",
+                    "bid_bond": ":scope > td:nth-of-type(9)",
                 },
+                "full_title_pattern": r"^Tip\('(.*)'\)\s*;?$",
                 "closing_date": {
                     "pattern": r"Bid\s+Closing\s+Date\s*:\s*(\d{1,2}-\d{1,2}-\d{4})",
                     "format": "%d-%m-%Y",

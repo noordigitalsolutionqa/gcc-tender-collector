@@ -230,3 +230,23 @@ Every completed source reports immediately. After the first pass, the watcher
 resumes normal source schedules. Use `--workers 2` if the phone is low on
 memory or the network is slow. Running a second manual collector alongside
 the watcher is unnecessary. The command refreshes enabled integrations only.
+
+### English translations and tender details
+
+Run `python manage.py migrate` after upgrading. Reconfigure the source mappings
+with `configure_gcc_sources --auto-publish` and refresh to populate additional
+publisher fields on older records. Closing times on detail pages use the
+notice's local time zone. Date-only notices retain a blank closing time.
+
+Staff can edit English title, buyer, and description in Tender Admin without
+replacing source text. English fields are searchable and shown alongside the
+original notice. Changed publisher text clears the related English field so a
+stale translation is not displayed.
+
+To automate translation, run your own LibreTranslate-compatible Arabic-to-English
+service and set `GCC_TRANSLATION_URL` to its `/translate` URL. Then run
+`python manage.py translate_tenders --limit 30` in a separate process, or
+schedule that command separately. It only sends public, open publisher
+notices to the configured endpoint, skips existing translations, and labels
+machine translations. Translation is never performed during a page request
+or a tender import. Keep this endpoint under your control.

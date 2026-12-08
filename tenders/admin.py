@@ -25,7 +25,7 @@ class TenderAdmin(admin.ModelAdmin):
 
     list_display = ("title", "reference", "buyer", "country", "category", "status", "deadline", "public")
     list_filter = ("status", "country", "buyer_type", "category", "public")
-    search_fields = ("title", "reference", "buyer", "description")
+    search_fields = ("title", "reference", "buyer", "description", "english_title", "english_buyer", "english_description")
 
 
 @admin.register(ImportRun)

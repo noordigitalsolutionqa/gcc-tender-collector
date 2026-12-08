@@ -284,3 +284,45 @@ const DATA_EN = [
             with self.assertRaises(HTTPError):
                 fetch(url)
             self.assertEqual(opener.open.call_count, 1)
+
+    def test_english_search_and_bilingual_notice(self):
+        source = Source.objects.create(
+            name="Published source", country="OM", buyer_type="government",
+            format="html", url="https://example.org/tenders", time_zone="Asia/Muscat",
+        )
+        item = Tender.objects.create(
+            source=source, reference="OM-5", title="خدمات النظافة", buyer="البلدية",
+            country="OM", buyer_type="government", status="open", public=True,
+            description="أعمال النظافة", english_title="Cleaning services",
+            english_buyer="Municipality", english_description="Cleaning work",
+            publisher_details={"tender_fee": "50 OMR"},
+        )
+        listing = self.client.get("/tenders/?keyword=cleaning")
+        self.assertContains(listing, "Cleaning services")
+        self.assertContains(listing, "خدمات النظافة")
+        detail = self.client.get(f"/tenders/{item.pk}/")
+        self.assertContains(detail, "English")
+        self.assertContains(detail, "50 OMR")
+        self.assertContains(detail, "أعمال النظافة")
+
+    def test_translation_command_skips_private_records_and_preserves_original_fields(self):
+        from unittest.mock import patch
+        from django.core.management import call_command
+
+        source = Source.objects.create(
+            name="Published board", country="OM", buyer_type="government",
+            format="html", url="https://example.org/tenders", time_zone="Asia/Muscat",
+        )
+        common = {"reference": "1", "title": "خدمات النظافة", "buyer": "Buyer",
+                  "country": "OM", "status": "open", "public": True}
+        published = Tender.objects.create(source=source, buyer_type="government", **common)
+        Tender.objects.create(buyer_type="private", **common)
+        with patch.dict("os.environ", {"GCC_TRANSLATION_URL": "http://localhost:5000/translate"}), patch(
+            "tenders.management.commands.translate_tenders.translate", return_value="Cleaning services"
+        ) as translator:
+            call_command("translate_tenders")
+        published.refresh_from_db()
+        self.assertEqual(published.title, "خدمات النظافة")
+        self.assertEqual(published.english_title, "Cleaning services")
+        self.assertTrue(published.translation_machine)
+        self.assertEqual(translator.call_count, 1)

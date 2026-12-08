@@ -1,13 +1,31 @@
 {% extends "tenders/base.html" %}
 {% block content %}
 <a href="{% url 'catalogue' %}">All tenders</a>
-<article class="panel detail">
+<article class="panel detail tender-detail">
 <p class="eyebrow">{{ tender.get_country_display }} · {{ tender.get_buyer_type_display }} · {{ tender.notice_type }}</p>
-<h1 dir="auto">{{ tender.title }}</h1>
-<p><span class="tag">{{ tender.get_status_display }}</span> <span class="tag">{{ tender.category }}</span></p>
-<dl><dt>Buyer</dt><dd dir="auto">{{ tender.buyer }}</dd><dt>Reference</dt><dd dir="auto">{{ tender.reference }}</dd><dt>Closing</dt><dd>{% include "tenders/closing.html" %}</dd></dl>
-{% if tender.description %}<h2>Notice details</h2><p class="notice" dir="auto">{{ tender.description }}</p>{% endif %}
-<div class="actions">{% if tender.official_url %}<a class="button" href="{{ tender.official_url }}" rel="noopener noreferrer">View original notice</a>{% endif %}
+<h1 dir="auto">{{ tender.english_title|default:tender.title }}</h1>
+{% if tender.english_title %}<p class="original-title" dir="auto">{{ tender.title }}</p>{% endif %}
+<p><span class="tag status-{{ tender.status }}">{{ tender.get_status_display }}</span> <span class="tag">{{ tender.category|default:"Unclassified" }}</span></p>
+{% if tender.translation_machine %}<p class="muted">Machine-translated fields are for reference. Verify bid requirements against the original notice.</p>{% endif %}
+<h2>Procurement details</h2>
+<dl class="notice-facts">
+<dt>Buyer</dt><dd dir="auto">{{ tender.english_buyer|default:tender.buyer }}{% if tender.english_buyer %}<br><span class="muted" dir="auto">{{ tender.buyer }}</span>{% endif %}</dd>
+<dt>Reference</dt><dd dir="auto">{{ tender.reference }}</dd>
+<dt>Country</dt><dd>{{ tender.get_country_display }}</dd>
+<dt>Closing date</dt><dd>{% if local_deadline %}{{ local_deadline|date:"d M Y, H:i" }} <span class="muted">({{ deadline_zone }})</span>{% elif tender.closing_date %}{{ tender.closing_date|date:"d M Y" }} · Time not published{% else %}Unconfirmed{% endif %}</dd>
+{% for label, value in publisher_details %}<dt>{{ label }}</dt><dd dir="auto">{{ value }}</dd>{% endfor %}
+{% if tender.source %}<dt>Source</dt><dd>{{ tender.source.name }}</dd>{% endif %}
+</dl>
+{% if tender.english_description %}
+<h2>Notice details in English</h2><div class="notice" dir="auto">{{ tender.english_description }}</div>
+<details class="original-notice"><summary>View original notice text</summary><div class="notice" dir="auto">{{ tender.description }}</div></details>
+{% elif tender.description %}
+<h2>Notice details</h2><div class="notice" dir="auto">{{ tender.description }}</div>
+{% endif %}
+{% if arabic_notice and not tender.english_title and not tender.english_description %}
+<p class="muted">English translation is pending. The original notice is available below.</p>
+{% endif %}
+<div class="actions">{% if tender.official_url %}<a class="button" href="{{ tender.official_url }}" rel="noopener noreferrer">Open publisher notice</a>{% endif %}
 {% if user.is_authenticated %}<form method="post" action="{% url 'tender-bookmark' tender.pk %}">{% csrf_token %}<button>{% if saved %}Remove bookmark{% else %}Bookmark tender{% endif %}</button></form>{% else %}<a href="{% url 'login' %}?next={{ request.path }}">Sign in to bookmark</a>{% endif %}</div>
 </article>
 {% endblock %}

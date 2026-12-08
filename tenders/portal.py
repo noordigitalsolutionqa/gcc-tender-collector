@@ -1,5 +1,6 @@
 from django import forms
 from django.conf import settings
+from zoneinfo import ZoneInfo
 from django.core import signing
 from django.core.mail import send_mail
 from django.contrib.auth import login
@@ -13,12 +14,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .classify import CATEGORIES
+from .translation import contains_arabic
 from .models import BUYERS, COUNTRIES, Bookmark, ImportRun, SavedSearch, Source, Tender, VerifiedEmail
 
 
 def available():
     now = timezone.now()
-    return Tender.objects.filter(public=True).exclude(status="review").exclude(
+    return Tender.objects.select_related("source").filter(public=True).exclude(status="review").exclude(
         status="open", deadline__lte=now,
     )
 
@@ -28,6 +30,8 @@ def matches(queryset, keyword="", country="", buyer_type="", category=""):
         queryset = queryset.filter(
             Q(title__icontains=keyword) | Q(description__icontains=keyword)
             | Q(reference__icontains=keyword) | Q(buyer__icontains=keyword)
+            | Q(english_title__icontains=keyword) | Q(english_buyer__icontains=keyword)
+            | Q(english_description__icontains=keyword)
         )
     for field, value in (("country", country), ("buyer_type", buyer_type), ("category", category)):
         if value:
@@ -103,7 +107,25 @@ def catalogue(request):
 def detail(request, pk):
     tender = get_object_or_404(available(), pk=pk)
     saved = request.user.is_authenticated and Bookmark.objects.filter(user=request.user, tender=tender).exists()
-    return render(request, "tenders/detail.html", {"tender": tender, "saved": saved})
+    zone = tender.source.time_zone if tender.source else {
+        "AE": "Asia/Dubai", "SA": "Asia/Riyadh", "QA": "Asia/Qatar",
+        "OM": "Asia/Muscat", "KW": "Asia/Kuwait", "BH": "Asia/Bahrain",
+    }[tender.country]
+    labels = {
+        "published_date": "Publication or opening date",
+        "purchase_before": "Purchase before",
+        "tender_fee": "Tender fee",
+        "bid_bond": "Bid security",
+        "eligibility": "Eligibility",
+        "publisher_category": "Publisher category",
+    }
+    return render(request, "tenders/detail.html", {
+        "tender": tender, "saved": saved,
+        "publisher_details": [(label, tender.publisher_details[key]) for key, label in labels.items() if tender.publisher_details.get(key)],
+        "local_deadline": timezone.localtime(tender.deadline, ZoneInfo(zone)) if tender.deadline else None,
+        "deadline_zone": zone,
+        "arabic_notice": contains_arabic(tender.title + tender.description + tender.buyer),
+    })
 
 
 def register(request):
