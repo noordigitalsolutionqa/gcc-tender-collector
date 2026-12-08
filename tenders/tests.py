@@ -196,3 +196,33 @@ const DATA_EN = [
 
         with patch("tenders.importer.time.sleep"):
             self.assertEqual([item["reference"] for item, _ in records(source, read)], ["1", "2"])
+
+    def test_abu_dhabi_uses_publisher_ids_and_preserves_date_only_semantics(self):
+        from unittest.mock import patch
+        source = Source.objects.create(
+            name="Abu Dhabi fixture", country="AE", buyer_type="government",
+            format="html", url="https://supplier.adgpg.gov.ae/pages/tender-list.html",
+            time_zone="Asia/Dubai",
+            mapping={"adapter": "abu_dhabi_public", "auto_publish": True,
+                     "trust_future_closing_date": True,
+                     "closing_date": {"pattern": r"^(\d{4}-\d{2}-\d{2})$", "format": "%Y-%m-%d"}},
+        )
+
+        def fetch(url, *, form):
+            self.assertEqual(url, "https://www.adgpg.gov.ae/SCAPI/ADGEs/AlMaqtaa/Tender/List")
+            offset = form["offset"]
+            return json.dumps({
+                "ResponseStatus": 200, "TenderCount": 11,
+                "TenderList": [{
+                    "TenderID": 100 + offset + i, "TenderName": "Road maintenance",
+                    "TenderNumber": "EX-1", "EntityName": "Example", "InternalStatus": "OPEN",
+                    "DueDate": "2090-12-21T00:00:00Z",
+                } for i in range(10 if not offset else 1)],
+            }).encode()
+
+        with patch("tenders.importer.time.sleep"):
+            self.assertEqual(collect(source, fetch).counts["added"], 11)
+        tender = Tender.objects.get(reference="100")
+        self.assertTrue(tender.public)
+        self.assertIsNone(tender.deadline)
+        self.assertEqual(tender.closing_date.isoformat(), "2090-12-21")

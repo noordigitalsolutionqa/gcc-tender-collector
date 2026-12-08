@@ -201,3 +201,11 @@ The UAE Ministry of Finance federal opportunities source follows the publisher's
 pagination endpoint, up to 50 pages. The Qatar Ashghal prequalification source is separate
 from Ashghal e-Tenders. For an initial visibility check, use the catalogue
 with the country selected and clear sector and keyword filters.
+
+Abu Dhabi Government Procurement Gate and Dhofar University's tender board
+are also enabled by `configure_gcc_sources`. Abu Dhabi uses the public
+listing's offset pagination. Midnight placeholders there are represented as
+closing dates without a confirmed time. Dhofar uses the university's published
+table and its stable notice identifiers. Historical notices stay out of the
+open catalogue. Nama Water Services, Port of Duqm, and Qatar KAHRAMAA are
+tracked as leads. Their import mappings are not enabled.

@@ -3,6 +3,9 @@ from django.core.management.base import BaseCommand
 from tenders.models import Source
 
 SOURCES = [
+    ("Qatar KAHRAMAA", "QA", "state", "https://km.qa/Business/Pages/Tenders.aspx", "Asia/Qatar"),
+    ("Oman Nama Water Services", "OM", "state", "https://nws.nama.om/Supplier-Hub/Tenders/Tenders", "Asia/Muscat"),
+    ("Port of Duqm", "OM", "state", "https://portofduqm.om/e-tendering/", "Asia/Muscat"),
     ("Dubai eSupply", "AE", "government", "https://esupply.dubai.gov.ae/", "Asia/Dubai"),
     ("Saudi Etimad", "SA", "government", "https://tenders.etimad.sa/", "Asia/Riyadh"),
     ("Qatar Monaqasat", "QA", "government", "https://monaqasat.mof.gov.qa/", "Asia/Qatar"),

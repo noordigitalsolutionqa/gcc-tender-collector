@@ -215,10 +215,54 @@ def uae_federal_records(source, read):
             raise ValueError("UAE federal endpoint did not provide a page marker.")
 
 
+def abu_dhabi_records(source, read):
+    endpoint = "https://www.adgpg.gov.ae/SCAPI/ADGEs/AlMaqtaa/Tender/List"
+    limit = 10
+    seen = set()
+    for offset in range(0, 1000, limit):
+        if offset:
+            time.sleep(1)
+        result = json.loads(read(endpoint, form={
+            "status": "OPEN", "offset": offset, "limit": limit,
+            "Category": "", "Entity": "", "Sorting": "", "DueDate": "", "Name": "",
+        }))
+        rows = result.get("TenderList")
+        if not isinstance(rows, list) or result.get("ResponseStatus") != 200:
+            raise ValueError("Abu Dhabi procurement portal returned an invalid listing.")
+        if not rows and offset < int(result["TenderCount"]):
+            raise ValueError("Abu Dhabi returned an empty page before the end of the listing.")
+        new = 0
+        for item in rows:
+            reference = str(item.get("TenderID") or "")
+            if not reference.isdecimal() or reference in seen:
+                continue
+            seen.add(reference)
+            new += 1
+            title = item.get("TenderName") or ""
+            number = item.get("TenderNumber") or reference
+            detail = item.get("TenderDetails") or ""
+            deadline = str(item.get("DueDate") or "")
+            yield {
+                "reference": reference, "title": title, "buyer": item.get("EntityName"),
+                "description": f"Publisher tender number: {number}\n{detail}",
+                "status": item.get("InternalStatus"),
+                "deadline": deadline.split("T", 1)[0] if deadline.endswith("T00:00:00Z") else deadline,
+                "url": f"/pages/tender-detail.html?tenderid={reference}",
+            }, source.url
+        if offset + limit >= int(result["TenderCount"]):
+            return
+        if not new:
+            raise ValueError("Abu Dhabi pagination repeated existing notices.")
+    raise ValueError("Abu Dhabi listing exceeded the 1,000-notice limit.")
+
+
 def records(source, read=fetch):
     mapping = source.mapping
     if mapping.get("adapter") == "bahrain_public":
         yield from bahrain_records(source, read)
+        return
+    if mapping.get("adapter") == "abu_dhabi_public":
+        yield from abu_dhabi_records(source, read)
         return
     if mapping.get("adapter") == "uae_federal_public":
         yield from uae_federal_records(source, read)
@@ -308,6 +352,10 @@ def save_record(source, raw, base):
         return str(raw.get(key) or "").strip()[:limit]
 
     reference = field("reference", 180)
+    reference_pattern = source.mapping.get("reference_pattern")
+    if reference_pattern:
+        match = re.search(reference_pattern, reference)
+        reference = match.group(1) if match else ""
     title = field("title", 350)
     if not reference or not title:
         return "rejected"

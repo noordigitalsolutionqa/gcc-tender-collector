@@ -5,6 +5,22 @@ from tenders.models import Source
 
 
 CONFIGURATIONS = [
+    ("Abu Dhabi Government Procurement Gate", "AE", "government", "Asia/Dubai",
+     "https://supplier.adgpg.gov.ae/pages/tender-list.html", {
+         "adapter": "abu_dhabi_public",
+         "closing_date": {"pattern": r"^(\d{4}-\d{2}-\d{2})$", "format": "%Y-%m-%d"},
+     }),
+    ("Dhofar University tender board", "OM", "private", "Asia/Muscat",
+     "https://www.du.edu.om/ar/du-tenders/", {
+         "rows": "table.listtable tr:has(a.paoc-popup-click)",
+         "fields": {
+             "reference": "a.paoc-popup-click @class",
+             "title": ":scope > td:nth-of-type(2)",
+             "deadline": ":scope > td:nth-of-type(3)",
+         },
+         "reference_pattern": r"paoc-popup-cust-(\d+)",
+         "closing_date": {"pattern": r"^(\d{1,2}/\d{1,2}/\d{4})$", "format": "%m/%d/%Y"},
+     }),
     ("UAE Ministry of Finance federal opportunities", "AE", "government", "Asia/Dubai",
      "https://mof.gov.ae/en/public-finance/government-procurement/current-business-opportunities/", {
          "adapter": "uae_federal_public",
