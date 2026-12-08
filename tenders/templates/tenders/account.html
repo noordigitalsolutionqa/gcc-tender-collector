@@ -1,0 +1,12 @@
+{% extends "tenders/base.html" %}
+{% block content %}
+<h1>My account</h1>
+{% if email_delivery and not email_verified %}<section class="panel"><p>Verify your email to start receiving saved-search digests.</p><form method="post" action="{% url 'send-verification' %}">{% csrf_token %}<button>Send verification email</button></form></section>{% endif %}
+<div class="cards">
+<section class="panel"><h2>Bookmarked tenders</h2><ul>{% for tender in bookmarks %}<li><a href="{% url 'tender-detail' tender.pk %}">{{ tender.title }}</a></li>{% empty %}<li>No bookmarks yet.</li>{% endfor %}</ul></section>
+<section class="panel"><h2>Saved searches</h2><a href="{% url 'search-new' %}">Create saved search</a>
+<ul>{% for search in searches %}<li>{{ search.name }} · Email {% if search.email_enabled %}on{% else %}off{% endif %} · <a href="{% url 'search-edit' search.pk %}">Edit</a>
+<form class="inline" method="post" action="{% url 'search-remove' search.pk %}">{% csrf_token %}<button>Remove</button></form></li>{% empty %}<li>No saved searches yet.</li>{% endfor %}</ul></section>
+<section class="panel"><h2>My submitted RFQs</h2><ul>{% for tender in submissions %}<li>{{ tender.title }} · {{ tender.get_status_display }}</li>{% empty %}<li>No submissions yet.</li>{% endfor %}</ul></section>
+</div>
+{% endblock %}

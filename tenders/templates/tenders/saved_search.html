@@ -1,0 +1,5 @@
+{% extends "tenders/base.html" %}
+{% block content %}
+<h1>Saved search</h1>
+<form class="panel form-page" method="post">{% csrf_token %}{{ form.as_p }}<button>Save preferences</button></form>
+{% endblock %}

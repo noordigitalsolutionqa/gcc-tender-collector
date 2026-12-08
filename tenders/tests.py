@@ -1,0 +1,109 @@
+import json
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from .importer import collect
+from .models import Revision, Source, Tender
+
+
+class CollectorTests(TestCase):
+    def setUp(self):
+        self.source = Source.objects.create(
+            name="Example board", country="BH", buyer_type="government",
+            format="json", url="https://example.org/tenders", time_zone="Asia/Bahrain",
+        )
+
+    def test_import_repeat_extension_and_failed_listing(self):
+        notice = {
+            "reference": "B-12", "title": "Supply and maintenance of chillers",
+            "deadline": "2090-05-01T12:00:00+03:00", "url": "/tenders/B-12",
+        }
+
+        def load(url):
+            return json.dumps([notice]).encode()
+
+        self.assertEqual(collect(self.source, load).counts["added"], 1)
+        self.assertEqual(collect(self.source, load).counts["unchanged"], 1)
+        notice["deadline"] = "2090-05-07T12:00:00+03:00"
+        self.assertEqual(collect(self.source, load).counts["changed"], 1)
+        self.assertEqual(Tender.objects.count(), 1)
+        self.assertEqual(Revision.objects.count(), 2)
+        self.assertEqual(Tender.objects.get().category, "HVAC and MEP")
+        self.assertTrue(collect(self.source, lambda url: b"[]").error)
+        self.assertEqual(Tender.objects.get().status, "open")
+
+    def test_html_listing_enriches_tender_from_detail_page(self):
+        self.source.format = "html"
+        self.source.mapping = {
+            "rows": "article", "fields": {"title": "a", "url": "a @href", "reference": " @data-ref"},
+            "detail_fields": {"deadline": "time @datetime", "description": "p"},
+        }
+        pages = {
+            self.source.url: b'<article data-ref="A1"><a href="/detail">Cleaning</a></article>',
+            "https://example.org/detail": b'<time datetime="2090-01-01T13:00:00+03:00"></time><p>Office cleaning</p>',
+        }
+        self.assertEqual(collect(self.source, pages.__getitem__).counts["added"], 1)
+        self.assertEqual(Tender.objects.get().category, "Cleaning and facilities")
+
+    def test_private_form_requires_login_and_creates_review_record(self):
+        self.assertEqual(self.client.get("/rfq/").status_code, 302)
+        buyer = get_user_model().objects.create_user(username="buyer")
+        self.client.force_login(buyer)
+        response = self.client.post("/rfq/", {
+            "reference": "RFQ-1", "title": "خدمات النظافة", "buyer": "Example buyer",
+            "country": "AE", "deadline": "2090-05-08T12:00",
+        })
+        self.assertRedirects(response, "/rfq/submitted/")
+        tender = Tender.objects.get()
+        self.assertEqual(tender.status, "review")
+        self.assertEqual(tender.deadline.hour, 8)
+        self.assertEqual(tender.category, "Cleaning and facilities")
+        self.assertEqual(self.client.get("/staff/tenders/").status_code, 302)
+        buyer.is_staff = True
+        buyer.save()
+        response = self.client.get("/staff/tenders/?buyer=private&country=AE")
+        self.assertContains(response, "RFQ-1")
+        self.assertNotContains(self.client.get("/staff/tenders/?country=SA"), "RFQ-1")
+
+
+class PortalTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="supplier", email="supplier@example.com")
+        self.notice = Tender.objects.create(
+            reference="P-1", title="Cleaning contract", country="AE",
+            buyer_type="private", buyer="Example buyer", status="open",
+            public=True, category="Cleaning and facilities",
+        )
+
+    def test_catalogue_and_account(self):
+        self.assertContains(self.client.get("/?keyword=cleaning"), "Cleaning contract")
+        self.assertNotContains(self.client.get("/?country=OM"), "Cleaning contract")
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.post(f"/tenders/{self.notice.pk}/save/").status_code, 302)
+        self.assertContains(self.client.get("/account/"), "Cleaning contract")
+        response = self.client.post("/account/search/new/", {"name":"UAE cleaning", "country":"AE", "email_enabled":"on"})
+        self.assertRedirects(response, "/account/")
+        self.assertContains(self.client.get("/account/"), "UAE cleaning")
+
+    def test_unpublished_and_review_notices_are_hidden(self):
+        for values in ({"public": False, "status": "open"}, {"public": True, "status": "review"}):
+            Tender.objects.filter(pk=self.notice.pk).update(**values)
+            self.assertNotContains(self.client.get("/?status=all"), "Cleaning contract")
+            self.assertEqual(self.client.get(f"/tenders/{self.notice.pk}/").status_code, 404)
+
+    def test_digest_sends_once_and_respects_preference(self):
+        from django.core import mail
+        from django.core.management import call_command
+        from tenders.models import SavedSearch, VerifiedEmail
+
+        VerifiedEmail.objects.create(user=self.user, email=self.user.email)
+        search = SavedSearch.objects.create(user=self.user, name="Cleaning", keyword="cleaning", email_enabled=True)
+        SavedSearch.objects.create(user=self.user, name="Disabled", email_enabled=False)
+        with self.settings(GCC_DIGEST_ENABLED=True, GCC_SITE_URL="https://example.com"):
+            call_command("send_tender_digests")
+            call_command("send_tender_digests")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("Cleaning contract", mail.outbox[0].body)
+        search.refresh_from_db()
+        self.assertIsNotNone(search.last_digest)

@@ -1,0 +1,13 @@
+{% extends "tenders/base.html" %}
+{% block content %}
+<a href="{% url 'catalogue' %}">All tenders</a>
+<article class="panel detail">
+<p class="eyebrow">{{ tender.get_country_display }} · {{ tender.get_buyer_type_display }} · {{ tender.notice_type }}</p>
+<h1 dir="auto">{{ tender.title }}</h1>
+<p><span class="tag">{{ tender.get_status_display }}</span> <span class="tag">{{ tender.category }}</span></p>
+<dl><dt>Buyer</dt><dd dir="auto">{{ tender.buyer }}</dd><dt>Reference</dt><dd dir="auto">{{ tender.reference }}</dd><dt>Closing</dt><dd>{% include "tenders/closing.html" %}</dd></dl>
+{% if tender.description %}<h2>Notice details</h2><p class="notice" dir="auto">{{ tender.description }}</p>{% endif %}
+<div class="actions">{% if tender.official_url %}<a class="button" href="{{ tender.official_url }}" rel="noopener noreferrer">View original notice</a>{% endif %}
+{% if user.is_authenticated %}<form method="post" action="{% url 'tender-bookmark' tender.pk %}">{% csrf_token %}<button>{% if saved %}Remove bookmark{% else %}Bookmark tender{% endif %}</button></form>{% else %}<a href="{% url 'login' %}?next={{ request.path }}">Sign in to bookmark</a>{% endif %}</div>
+</article>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "tenders/base.html" %}
+{% block content %}
+<h1>Email verification</h1>
+{% if waiting %}<p>Check your inbox for the verification email.</p>
+{% elif confirm %}<form method="post">{% csrf_token %}<button>Confirm email address</button></form>
+{% else %}<p>This verification link is invalid or expired. Request a new link from your account.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "tenders/base.html" %}{% block content %}
+{% if submitted %}<h1>RFQ submitted</h1><p>Your RFQ is awaiting staff review.</p>
+{% else %}<h1>Submit a private RFQ</h1><p>Enter the details for staff to verify before publication.</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>Submit for review</button></form>{% endif %}
+{% endblock %}

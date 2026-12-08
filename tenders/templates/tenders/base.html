@@ -1,0 +1,13 @@
+{% load static %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GCC Tender Portal</title>
+<link rel="stylesheet" href="{% static 'tenders/portal.css' %}">
+</head><body>
+<header><a class="brand" href="{% url 'catalogue' %}">GCC <span>Tender Portal</span></a>
+<nav aria-label="Main navigation">
+<a href="{% url 'catalogue' %}">Browse tenders</a><a href="{% url 'submit' %}">Post an RFQ</a>
+{% if user.is_staff %}<a href="{% url 'index' %}">Staff</a><a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+{% if user.is_authenticated %}<a href="{% url 'account' %}">My account</a><form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="nav-button">Sign out</button></form>{% else %}<a href="{% url 'login' %}">Sign in</a>{% endif %}
+</nav></header>
+<main>{% block content %}{% endblock %}</main></body></html>

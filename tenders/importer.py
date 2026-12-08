@@ -1,0 +1,266 @@
+import io
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from datetime import datetime, timedelta
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from zoneinfo import ZoneInfo
+
+from bs4 import BeautifulSoup
+from django.db import transaction
+from django.utils import timezone
+from pypdf import PdfReader
+
+from .classify import classify
+from .models import ImportRun, Revision, Tender
+
+FIELDS = ("reference", "title", "buyer", "description", "deadline", "status", "notice_type", "url")
+LIMIT = 8 * 1024 * 1024
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch(url):
+    if urlsplit(url).scheme != "https":
+        raise ValueError("Collection requires an HTTPS source URL.")
+    request = Request(url, headers={"User-Agent": "GCCTenderCollector/1.0"})
+    with build_opener(NoRedirect()).open(request, timeout=20) as response:
+        data = response.read(LIMIT + 1)
+    if len(data) > LIMIT:
+        raise ValueError("Source response exceeds 8 MB.")
+    return data
+
+
+def safe_link(base, value):
+    url = urljoin(base, str(value or ""))
+    parts = urlsplit(url)
+    return url if parts.scheme == "https" and parts.netloc and not parts.username else base
+
+
+def same_origin(base, target):
+    return urlsplit(base)[:2] == urlsplit(target)[:2]
+
+
+def json_field(item, path):
+    for field in path.split("."):
+        if not isinstance(item, dict):
+            return None
+        item = item.get(field)
+    return item
+
+
+def html_fields(node, fields):
+    result = {}
+    for field, rule in fields.items():
+        selector, separator, attribute = rule.partition(" @")
+        element = node.select_one(selector) if selector else node
+        if element:
+            result[field] = element.get(attribute) if separator else element.get_text(" ", strip=True)
+    return result
+
+
+def ocr_pdf(data, pages):
+    if pages > 10:
+        raise ValueError("Scanned PDF exceeds the 10-page OCR limit.")
+    if not shutil.which("pdftoppm") or not shutil.which("tesseract"):
+        raise ValueError("Install Poppler and Tesseract with Arabic and English language data.")
+    with tempfile.TemporaryDirectory() as directory:
+        pdf = Path(directory) / "notice.pdf"
+        pdf.write_bytes(data)
+        subprocess.run(
+            ["pdftoppm", "-r", "150", "-png", str(pdf), str(Path(directory) / "page")],
+            check=True, capture_output=True, timeout=30,
+        )
+        text = []
+        for page in sorted(Path(directory).glob("page-*.png")):
+            result = subprocess.run(
+                ["tesseract", str(page), "stdout", "-l", "ara+eng"],
+                check=True, capture_output=True, timeout=15, text=True,
+            )
+            text.append(result.stdout)
+        return "\n".join(text)
+
+
+def pdf_record(data, mapping):
+    reader = PdfReader(io.BytesIO(data))
+    if len(reader.pages) > 50:
+        raise ValueError("PDF exceeds 50 pages.")
+    content = "\n".join(page.extract_text() or "" for page in reader.pages)
+    used_ocr = not content.strip() and mapping.get("ocr", False)
+    if used_ocr:
+        content = ocr_pdf(data, len(reader.pages))
+    if not content.strip():
+        raise ValueError("PDF has no text layer. Transcribe via the review workflow or supply a searchable PDF.")
+    result = {"description": content}
+    for field, pattern in mapping.get("patterns", {}).items():
+        match = re.search(pattern, content, re.MULTILINE | re.IGNORECASE)
+        if match:
+            result[field] = match.group(1).strip()
+    if used_ocr:
+        result["status"] = "review"
+    return result
+
+
+def records(source, read=fetch):
+    mapping = source.mapping
+    url = source.url
+    seen = set()
+    page_limit = min(int(mapping.get("max_pages", 1)), 50)
+    for page_number in range(1, page_limit + 1):
+        if url in seen or not same_origin(source.url, url):
+            raise ValueError("Pagination repeated a page or left the source origin.")
+        seen.add(url)
+        if page_number > 1 and mapping.get("page_delay_seconds"):
+            time.sleep(float(mapping["page_delay_seconds"]))
+        data = read(url)
+        if source.format == "pdf":
+            yield pdf_record(data, mapping), url
+            return
+        if source.format == "json":
+            payload = json.loads(data)
+            items = json_field(payload, mapping["items"]) if mapping.get("items") else payload
+            if not isinstance(items, list):
+                raise ValueError("JSON item path did not resolve to an array.")
+            fields = mapping.get("fields", {field: field for field in FIELDS})
+            for item in items:
+                yield {field: json_field(item, path) for field, path in fields.items()}, url
+            next_url = json_field(payload, mapping["next"]) if mapping.get("next") else None
+        else:
+            soup = BeautifulSoup(data, "html.parser")
+            for row in soup.select(mapping["rows"]):
+                record = html_fields(row, mapping["fields"])
+                if (mapping.get("detail_fields") or mapping.get("pdf_patterns")) and record.get("url"):
+                    detail_url = safe_link(url, record["url"])
+                    if detail_url != url and same_origin(source.url, detail_url):
+                        detail = read(detail_url)
+                        if mapping.get("pdf_patterns") and urlsplit(detail_url).path.lower().endswith(".pdf"):
+                            extra = pdf_record(detail, {"patterns": mapping["pdf_patterns"], "ocr": mapping.get("ocr", False)})
+                        else:
+                            extra = html_fields(BeautifulSoup(detail, "html.parser"), mapping.get("detail_fields", {}))
+                        record.update({field: value for field, value in extra.items() if value})
+                yield record, url
+            pagination = mapping.get("query_pagination")
+            if pagination:
+                current = soup.select_one(pagination["current"])
+                last = soup.select_one(pagination["last"])
+                if not current or not last or int(current["value"]) != page_number:
+                    raise ValueError("Publisher did not return the expected page number.")
+                parts = urlsplit(url)
+                query = dict(parse_qsl(parts.query, keep_blank_values=True))
+                query[pagination["parameter"]] = page_number + 1
+                next_url = parts._replace(query=urlencode(query)).geturl() if page_number < int(last["value"]) else None
+            else:
+                link = soup.select_one(mapping["next"]) if mapping.get("next") else None
+                next_url = link.get("href") if link else None
+        if not next_url:
+            return
+        url = urljoin(url, next_url)
+    if mapping.get("next") or mapping.get("query_pagination"):
+        raise ValueError("Page limit reached before the end of the listing.")
+
+
+def deadline_for(value, source):
+    if not value:
+        return None
+    value = " ".join(value.split())
+    formats = source.mapping.get("date_formats", [])
+    for pattern in formats:
+        try:
+            parsed = datetime.strptime(value, pattern)
+            return parsed if parsed.tzinfo else parsed.replace(tzinfo=ZoneInfo(source.time_zone))
+        except ValueError:
+            continue
+    if "T" in value or " " in value:
+        try:
+            parsed = datetime.fromisoformat(value)
+            if parsed.tzinfo or ":" in value:
+                return parsed if parsed.tzinfo else parsed.replace(tzinfo=ZoneInfo(source.time_zone))
+        except ValueError:
+            pass
+    return None
+
+
+def save_record(source, raw, base):
+    def field(key, limit):
+        return str(raw.get(key) or "").strip()[:limit]
+
+    reference = field("reference", 180)
+    title = field("title", 350)
+    if not reference or not title:
+        return "rejected"
+
+    original_deadline = field("deadline", 200)
+    deadline = deadline_for(original_deadline, source)
+    closing_date = deadline.astimezone(ZoneInfo(source.time_zone)).date() if deadline else None
+    date_rule = source.mapping.get("closing_date")
+    if not closing_date and date_rule:
+        match = re.search(date_rule["pattern"], original_deadline, re.IGNORECASE)
+        if match:
+            try:
+                closing_date = datetime.strptime(match.group(1), date_rule["format"]).date()
+            except ValueError:
+                pass
+    raw_status = field("status", 60).casefold()
+    status = source.mapping.get("status_map", {}).get(raw_status, raw_status)
+    if status == "open" or not status:
+        status = "open" if deadline and deadline > timezone.now() else ("closed" if deadline else "review")
+    if status == "review" and closing_date and closing_date < timezone.now().astimezone(ZoneInfo(source.time_zone)).date():
+        status = "closed"
+    if status not in {"open", "closed", "awarded", "cancelled"}:
+        status = "review"
+    description = field("description", 30000)
+    category, tags = classify(title, description)
+    values = {
+        "title": title, "buyer": field("buyer", 200) or source.name,
+        "country": source.country, "buyer_type": source.buyer_type,
+        "description": description, "notice_type": field("notice_type", 40) or "Tender",
+        "official_url": safe_link(base, raw.get("url"))[:1000],
+        "deadline": deadline, "closing_date": closing_date, "original_deadline": original_deadline,
+        "category": category, "tags": tags, "status": status,
+    }
+    with transaction.atomic():
+        tender, created = Tender.objects.select_for_update().get_or_create(
+            source=source, reference=reference, defaults=values,
+        )
+        if not created:
+            if not deadline and tender.deadline and status == "review":
+                values["deadline"] = tender.deadline
+            existing = {key: getattr(tender, key) for key in values}
+            if existing == values:
+                return "unchanged"
+            for key, value in values.items():
+                setattr(tender, key, value)
+            tender.save()
+        Revision.objects.create(tender=tender, snapshot={
+            **values, "deadline": values["deadline"].isoformat() if values["deadline"] else None,
+            "closing_date": closing_date.isoformat() if closing_date else None,
+        })
+    return "added" if created else "changed"
+
+
+def collect(source, read=fetch):
+    started = timezone.now()
+    run = ImportRun.objects.create(source=source)
+    counts = {key: 0 for key in ("added", "changed", "unchanged", "rejected")}
+    try:
+        for raw, page in records(source, read):
+            counts[save_record(source, raw, page)] += 1
+        if sum(counts.values()) == counts["rejected"]:
+            run.error = "No usable notices found. Check the listing, mapping, and source availability."
+    except Exception as exc:
+        run.error = f"{type(exc).__name__}: {exc}"[:1500]
+    finally:
+        run.finished = timezone.now()
+        run.counts = counts
+        run.save()
+        source.next_check = started + timedelta(minutes=max(source.interval_minutes, 1))
+        source.save(update_fields=["next_check"])
+    return run

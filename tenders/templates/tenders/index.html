@@ -1,0 +1,21 @@
+{% extends "tenders/base.html" %}{% block content %}
+<h1>Tender records</h1>
+<form class="filters" method="get">
+<label>Search<input name="q" value="{{ q }}" placeholder="Title, buyer or reference"></label>
+<label>Country<select name="country"><option value="">All countries</option>{% for code,label in countries %}<option value="{{ code }}"{% if country == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Buyer type<select name="buyer"><option value="">All buyers</option>{% for code,label in buyers %}<option value="{{ code }}"{% if buyer == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Category<select name="category"><option value="">All categories</option>{% for label in categories %}<option{% if category == label %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Status<select name="status"><option value="">All statuses</option>{% for code,label in statuses %}<option value="{{ code }}"{% if status == code %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<button>Filter</button>
+</form>
+<section class="panel scroll"><p>{{ page.paginator.count }} records</p>
+<table><thead><tr><th>Opportunity</th><th>Buyer</th><th>Country</th><th>Category</th><th>Status</th><th>Closing date / time</th></tr></thead>
+<tbody>{% for tender in page %}<tr>
+<td><a href="{% url 'admin:tenders_tender_change' tender.pk %}">{{ tender.title }}</a><br><span class="muted">{{ tender.reference }}</span>{% if tender.official_url %}<br><a href="{{ tender.official_url }}">Official source</a>{% endif %}</td>
+<td>{{ tender.buyer }}</td><td>{{ tender.get_country_display }}</td><td>{{ tender.category }}</td>
+<td>{{ tender.get_status_display }}</td><td>{% if tender.deadline %}{{ tender.deadline|date:"d M Y H:i" }} UTC{% elif tender.closing_date %}{{ tender.closing_date|date:"d M Y" }} <span class="muted">· Time not published</span>{% else %}Awaiting verification{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="6">No tenders match these filters.</td></tr>{% endfor %}</tbody></table>
+{% if page.has_previous %}<a href="?{{ params }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}
+{% if page.has_other_pages %} Page {{ page.number }} of {{ page.paginator.num_pages }} {% endif %}
+{% if page.has_next %}<a href="?{{ params }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}
+</section>{% endblock %}

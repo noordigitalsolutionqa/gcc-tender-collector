@@ -1,0 +1,4 @@
+Django>=5.2,<5.3
+beautifulsoup4>=4.12,<5
+pypdf>=5,<7
+tzdata>=2025.2

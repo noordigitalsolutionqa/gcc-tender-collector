@@ -1,1 +1,157 @@
-# gcc-tender-collector
+# GCC Tender Portal
+
+Self-hosted Django application for collecting first-party tender notices. SQLite is
+the local default. Use PostgreSQL for a server. The portal includes public tender search, supplier accounts, bookmarks, saved searches,
+email digests, staff review, and private RFQ intake. Collectors call publishers directly.
+
+## Start locally
+
+Use Python 3.10 or newer. On Termux, keep the project under your Termux home
+directory, where SQLite and the virtual environment have normal file access.
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_sources
+python manage.py createsuperuser
+python manage.py runserver 127.0.0.1:8000
+```
+
+Open http://127.0.0.1:8000/admin/ to sign in. The public catalogue is at /. The searchable staff dashboard is at /staff/tenders/. The authenticated RFQ submission form is at /rfq/. Create a normal
+Django user for a buyer after verifying the company and representative. Each
+submission starts in Needs review. Staff can check it and update the status in
+admin. Use the Public field or the Publish selected reviewed tenders action in admin to
+release reviewed notices. Existing and newly imported records start unpublished.
+
+## Try the mapped historical notice
+
+The seed command adds disabled source leads for six GCC countries, additional
+corporate leads, and a mapped historical cleaning-services PDF published by
+Dhofar University. The PDF is a one-notice source for an end-to-end trial.
+Enable that source in admin, run the command below with its ID, then disable it
+after the trial. It should appear under Oman, Cleaning and facilities, and Closed.
+
+```sh
+python manage.py collect_tenders --source SOURCE_ID
+python manage.py test
+```
+
+The other seed URLs are entry points. Replace each entry with the exact listing
+or feed, confirm publisher access and reuse terms, and set its field mappings
+before enabling the source. No continuously updating government connector is
+pre-enabled. The collector handles direct HTTPS JSON, server-rendered HTML and
+PDF. Choose the final canonical HTTPS URL. It does not follow HTTP redirects,
+run JavaScript, or sign in to restricted portals. For such portals, use a
+publisher-provided direct feed or an authorized manual entry.
+
+## Configure a source
+
+For HTML, the mapping below illustrates the configuration shape. Replace the
+selectors with ones verified against the actual publisher page.
+
+```json
+{
+  "rows": "table.tenders tbody tr",
+  "fields": {
+    "reference": ".reference",
+    "title": ".title a",
+    "url": ".title a @href",
+    "buyer": ".buyer",
+    "deadline": "time @datetime",
+    "status": ".status"
+  },
+  "detail_fields": {"description": ".scope"},
+  "next": "a.next",
+  "max_pages": 15,
+  "date_formats": ["%d/%m/%Y %H:%M"],
+  "status_map": {"extended": "open", "cancelled": "cancelled", "ملغاة": "cancelled"}
+}
+```
+
+For JSON, use dotted key paths. With a top-level array and matching field names,
+an empty mapping works. With an object containing an array, specify the item
+path and field names.
+
+```json
+{
+  "items": "data.notices",
+  "fields": {"reference": "id", "title": "name", "deadline": "dates.closing", "url": "official_url"},
+  "next": "links.next",
+  "max_pages": 15
+}
+```
+
+For a direct PDF set format to PDF. Use the mapping's `patterns` object to
+capture fields with one capture group per regex. For an HTML listing linking to
+same-origin PDFs, use `pdf_patterns` alongside the row selectors. Core keys are
+`reference`, `title`, `buyer`, `description`, `deadline`, `status`,
+`notice_type`, and `url`. Optional `"ocr": true` enables local OCR for PDFs
+without a text layer. Install Poppler and Tesseract with Arabic and English
+language data. OCR results with an extracted ID and title enter Needs review.
+Unusable records are counted as rejected. Regex mappings are staff-maintained.
+
+Use the source's actual time zone. Include a time in any configured
+date format. A missing or unrecognized deadline goes to review unless the
+publisher reports an explicit closed, cancelled, or awarded status. A listing
+vanishing from the source does not cancel the notice. HTML and JSON pagination
+follow same-origin next links up to the configured page limit.
+
+## Schedule on a Linux server
+
+Run the command with a local lock, using your real absolute paths. This wakes
+up every five minutes and imports sources whose own check intervals are due.
+
+```cron
+*/5 * * * * cd /srv/gcc-tenders && /usr/bin/flock -n /srv/gcc-tenders/collector.lock /srv/gcc-tenders/.venv/bin/python manage.py collect_tenders >> /srv/gcc-tenders/collector.log 2>&1
+```
+
+Use one scheduler per deployment. Keep the database and source configuration
+backed up. Configure log rotation for the collector log. For PostgreSQL install
+`psycopg[binary]` and set GCC_DB_NAME, GCC_DB_USER, GCC_DB_PASSWORD, GCC_DB_HOST,
+and GCC_DB_PORT in the app and worker environments. Use a production WSGI server
+behind HTTPS, set GCC_DEBUG=0, set GCC_HOSTS and a private GCC_SECRET_KEY,
+serve collected static assets, and configure secure cookies at deployment.
+Django runserver is for local testing.
+
+This release covers registered-source monitoring, document intake, categorization,
+staff review, and public discovery. The RFQ form accepts a document URL.
+Internet-wide discovery, attachment uploads, payments, and WhatsApp delivery
+are outside this release. Some GCC source entries still need mappings and
+access validation.
+
+## Oman Esnad live listing
+
+After updating an existing installation, run `python manage.py migrate`. Then
+run `python manage.py configure_esnad --enable` to apply the multi-page mapping
+and print its source ID. Run `python manage.py collect_tenders --source ID` with
+that ID. The current mapping follows the published listing up to 50 pages.
+A date-only Oman deadline is recorded separately, while the original text and
+unconfirmed time remain available for staff review. If source access fails or
+the publisher changes the format, check Import Runs.
+
+## Upgrade an existing installation
+
+Stop the server and the import loop. Back up the SQLite database or PostgreSQL
+instance, update the source code, and install dependencies and migrations:
+
+```sh
+python -m pip install -r requirements.txt
+python manage.py migrate
+python manage.py test
+```
+
+An existing Termux ZIP installation can keep its database and virtual
+environment. If switching to a Git clone, stop both processes before copying
+the SQLite database to the clone. Never commit databases, local settings,
+or credentials.
+
+## Email digests
+
+Configure GCC_SITE_URL, GCC_SMTP_HOST, GCC_SMTP_PORT, GCC_SMTP_USER,
+GCC_SMTP_PASSWORD, GCC_FROM_EMAIL, and optionally GCC_SMTP_TLS. Then set
+GCC_DIGEST_ENABLED=1 for the web process and the scheduler. Users opt in for
+each saved search and confirm ownership of their email address before receiving
+digests. Run `python manage.py send_tender_digests` from a single scheduler with
+a process lock. Live delivery requires your SMTP server configuration.

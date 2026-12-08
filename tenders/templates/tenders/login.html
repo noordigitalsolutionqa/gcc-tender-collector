@@ -1,0 +1,6 @@
+{% extends "tenders/base.html" %}
+{% block content %}
+<h1>Sign in</h1>
+<form class="panel form-page" method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button>Sign in</button></form>
+<p><a href="{% url 'register' %}">Create an account</a></p>
+{% endblock %}
