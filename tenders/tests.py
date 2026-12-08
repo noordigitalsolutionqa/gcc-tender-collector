@@ -264,3 +264,23 @@ const DATA_EN = [
             call_command("collect_tenders", all=True, workers=2, stdout=output)
         self.assertIn("AE: {'added': 1}", output.getvalue())
         self.assertIn("QA: {'added': 1}", output.getvalue())
+
+    def test_fetch_retries_503_once_but_does_not_retry_forbidden(self):
+        from email.message import Message
+        from unittest.mock import MagicMock, patch
+        from urllib.error import HTTPError
+        from tenders.importer import fetch
+
+        url = "https://example.org/tenders"
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = b"listing"
+        with patch("tenders.importer.build_opener") as factory, patch("tenders.importer.time.sleep"):
+            opener = factory.return_value
+            opener.open.side_effect = [HTTPError(url, 503, "Temporary", Message(), None), response]
+            self.assertEqual(fetch(url), b"listing")
+            self.assertEqual(opener.open.call_count, 2)
+            opener.open.reset_mock()
+            opener.open.side_effect = HTTPError(url, 403, "Forbidden", Message(), None)
+            with self.assertRaises(HTTPError):
+                fetch(url)
+            self.assertEqual(opener.open.call_count, 1)

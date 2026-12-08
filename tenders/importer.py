@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import Lock
 from datetime import datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
+from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 
@@ -45,8 +46,20 @@ def fetch(url, payload=None, *, form=None):
         headers["Content-Type"] = "application/x-www-form-urlencoded"
         data = urlencode(form).encode()
     request = Request(url, headers=headers, data=data)
-    with build_opener(NoRedirect()).open(request, timeout=20) as response:
-        data = response.read(LIMIT + 1)
+    opener = build_opener(NoRedirect())
+    for attempt in range(2):
+        try:
+            with opener.open(request, timeout=20) as response:
+                data = response.read(LIMIT + 1)
+            break
+        except HTTPError as exc:
+            if attempt or exc.code not in {502, 503, 504}:
+                raise
+            retry_after = exc.headers.get("Retry-After")
+            if retry_after and (not retry_after.isdecimal() or int(retry_after) > 5):
+                raise
+            exc.close()
+            time.sleep(max(2, int(retry_after or "0")))
     if len(data) > LIMIT:
         raise ValueError("Source response exceeds 8 MB.")
     return data
