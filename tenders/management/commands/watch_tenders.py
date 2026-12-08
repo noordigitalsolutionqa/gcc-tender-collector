@@ -13,6 +13,8 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--seconds", type=int, default=300)
+        parser.add_argument("--workers", type=int, choices=range(1, 7), default=4)
+        parser.add_argument("--refresh-now", action="store_true", help="Refresh all enabled sources on startup.")
 
     def handle(self, *args, **options):
         interval = options["seconds"]
@@ -25,13 +27,15 @@ class Command(BaseCommand):
             except BlockingIOError as exc:
                 raise CommandError("A tender watcher is already running.") from exc
             self.stdout.write(f"Checking for due sources every {interval} seconds.")
+            refresh_now = options["refresh_now"]
             try:
                 while True:
                     close_old_connections()
                     try:
-                        call_command("collect_tenders", stdout=self.stdout, stderr=self.stderr)
+                        call_command("collect_tenders", all=refresh_now, workers=options["workers"], stdout=self.stdout, stderr=self.stderr)
                     except CommandError as exc:
                         self.stderr.write(str(exc))
+                    refresh_now = False
                     time.sleep(interval)
             except KeyboardInterrupt:
                 self.stdout.write("Tender watcher stopped.")

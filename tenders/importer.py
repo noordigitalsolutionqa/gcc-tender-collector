@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from threading import Lock
 from datetime import datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -21,6 +22,7 @@ from .models import ImportRun, Revision, Tender
 
 FIELDS = ("reference", "title", "buyer", "description", "deadline", "status", "notice_type", "url")
 LIMIT = 8 * 1024 * 1024
+IMPORT_WRITES = Lock()
 
 
 class NoOpenNotices(Exception):
@@ -425,13 +427,22 @@ def save_record(source, raw, base):
     return "added" if created else "changed"
 
 
-def collect(source, read=fetch):
+def collect(source, read=fetch, stop_event=None):
+    def read_page(url, *args, **kwargs):
+        if stop_event is not None and stop_event.is_set():
+            raise InterruptedError("Refresh stopped before the next page.")
+        return read(url, *args, **kwargs)
+
     started = timezone.now()
-    run = ImportRun.objects.create(source=source)
+    with IMPORT_WRITES:
+        run = ImportRun.objects.create(source=source)
     counts = {key: 0 for key in ("added", "changed", "unchanged", "rejected")}
     try:
-        for raw, page in records(source, read):
-            counts[save_record(source, raw, page)] += 1
+        for raw, page in records(source, read_page):
+            if stop_event is not None and stop_event.is_set():
+                raise InterruptedError("Refresh stopped before the next notice.")
+            with IMPORT_WRITES:
+                counts[save_record(source, raw, page)] += 1
         if sum(counts.values()) == counts["rejected"]:
             run.error = "No usable notices found. Check the listing, mapping, and source availability."
     except NoOpenNotices:
@@ -441,7 +452,9 @@ def collect(source, read=fetch):
     finally:
         run.finished = timezone.now()
         run.counts = counts
-        run.save()
-        source.next_check = started + timedelta(minutes=max(source.interval_minutes, 1))
-        source.save(update_fields=["next_check"])
+        with IMPORT_WRITES:
+            run.save()
+            if stop_event is None or not stop_event.is_set():
+                source.next_check = started + timedelta(minutes=max(source.interval_minutes, 1))
+                source.save(update_fields=["next_check"])
     return run

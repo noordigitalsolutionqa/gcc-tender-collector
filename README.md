@@ -213,3 +213,20 @@ tracked as leads. Their import mappings are not enabled.
 Qatar Ashghal manual tenders are monitored separately. When the publisher
 explicitly reports no open manual tenders, the import logs a successful
 zero-notice check. Unexpected pages still count as import errors.
+
+### Refresh every enabled source now
+
+Stop the existing watcher first, then use:
+
+```sh
+python manage.py watch_tenders --refresh-now
+```
+
+The first pass runs every enabled source, even when its next scheduled check
+is in the future. Up to four network fetches run concurrently by default and
+database writes are serialized. The collector enables SQLite WAL for
+parallel runs so the website can continue reading while imports are written.
+Every completed source reports immediately. After the first pass, the watcher
+resumes normal source schedules. Use `--workers 2` if the phone is low on
+memory or the network is slow. Running a second manual collector alongside
+the watcher is unnecessary. The command refreshes enabled integrations only.

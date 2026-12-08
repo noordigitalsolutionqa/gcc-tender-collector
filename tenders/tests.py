@@ -237,3 +237,30 @@ const DATA_EN = [
         empty = b'<div class="open"><p class="no-results">No search results found</p></div>'
         self.assertFalse(collect(source, lambda url: empty).error)
         self.assertTrue(collect(source, lambda url: b"<h1>Unrelated page</h1>").error)
+
+    def test_force_refresh_includes_future_checks_and_overlaps_slow_sources(self):
+        from datetime import timedelta
+        from io import StringIO
+        from threading import Barrier
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from django.core.management import call_command
+        from django.utils import timezone
+
+        for code in ("AE", "QA"):
+            Source.objects.create(
+                name=code, country=code, enabled=True, buyer_type="government",
+                format="html", url="https://example.org/", time_zone="UTC",
+                next_check=timezone.now() + timedelta(hours=5),
+            )
+        overlap = Barrier(2)
+
+        def fake_import(source, stop_event):
+            overlap.wait(timeout=3)
+            return SimpleNamespace(counts={"added": 1}, error="")
+
+        output = StringIO()
+        with patch("tenders.management.commands.collect_tenders.collect", side_effect=fake_import):
+            call_command("collect_tenders", all=True, workers=2, stdout=output)
+        self.assertIn("AE: {'added': 1}", output.getvalue())
+        self.assertIn("QA: {'added': 1}", output.getvalue())
