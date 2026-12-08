@@ -5,7 +5,9 @@ from django.urls import path
 from tenders import portal, views
 
 urlpatterns = [
-    path("", portal.catalogue, name="catalogue"),
+    path("", portal.home, name="home"),
+    path("tenders/", portal.catalogue, name="catalogue"),
+    path("coverage/", portal.coverage, name="coverage"),
     path("tenders/<int:pk>/", portal.detail, name="tender-detail"),
     path("tenders/<int:pk>/save/", portal.toggle_bookmark, name="tender-bookmark"),
     path("account/", portal.account, name="account"),

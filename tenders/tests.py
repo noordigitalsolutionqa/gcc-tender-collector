@@ -77,8 +77,8 @@ class PortalTests(TestCase):
         )
 
     def test_catalogue_and_account(self):
-        self.assertContains(self.client.get("/?keyword=cleaning"), "Cleaning contract")
-        self.assertNotContains(self.client.get("/?country=OM"), "Cleaning contract")
+        self.assertContains(self.client.get("/tenders/?keyword=cleaning"), "Cleaning contract")
+        self.assertNotContains(self.client.get("/tenders/?country=OM"), "Cleaning contract")
         self.client.force_login(self.user)
         self.assertEqual(self.client.post(f"/tenders/{self.notice.pk}/save/").status_code, 302)
         self.assertContains(self.client.get("/account/"), "Cleaning contract")
@@ -89,7 +89,7 @@ class PortalTests(TestCase):
     def test_unpublished_and_review_notices_are_hidden(self):
         for values in ({"public": False, "status": "open"}, {"public": True, "status": "review"}):
             Tender.objects.filter(pk=self.notice.pk).update(**values)
-            self.assertNotContains(self.client.get("/?status=all"), "Cleaning contract")
+            self.assertNotContains(self.client.get("/tenders/?status=all"), "Cleaning contract")
             self.assertEqual(self.client.get(f"/tenders/{self.notice.pk}/").status_code, 404)
 
     def test_digest_sends_once_and_respects_preference(self):
@@ -107,3 +107,13 @@ class PortalTests(TestCase):
         self.assertIn("Cleaning contract", mail.outbox[0].body)
         search.refresh_from_db()
         self.assertIsNotNone(search.last_digest)
+
+    def test_home_countries_and_coverage(self):
+        self.assertContains(self.client.get("/"), "Browse by country")
+        self.assertContains(self.client.get("/"), "Cleaning contract")
+        Source.objects.create(name="Example authority", country="OM", buyer_type="government",
+                              format="html", url="https://example.com", time_zone="Asia/Muscat")
+        response = self.client.get("/coverage/")
+        self.assertContains(response, "Example authority")
+        self.assertContains(response, "Inactive")
+        self.assertContains(response, "United Arab Emirates")

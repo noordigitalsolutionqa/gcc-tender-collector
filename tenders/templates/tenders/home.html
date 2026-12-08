@@ -1,0 +1,27 @@
+{% extends "tenders/base.html" %}
+{% block content %}
+<section class="hero home-hero">
+<div>
+<p class="eyebrow">Government · State-owned · Private</p>
+<h1>Find tenders across the Gulf.</h1>
+<p>Browse contracts by country and business activity, track opportunities, and check the original buyer notice before you bid.</p>
+<form class="home-search" action="{% url 'catalogue' %}" method="get">
+<label>What do you supply? {{ form.keyword }}</label>
+<label>Where? {{ form.country }}</label>
+<button>Find tenders</button>
+</form>
+</div>
+</section>
+<section class="home-section">
+<div class="results-heading"><h2>Browse by country</h2><a href="{% url 'coverage' %}">Check source coverage</a></div>
+<div class="country-grid">{% for code, name, count in countries %}
+<a class="country-card" href="{% url 'catalogue' %}?country={{ code }}"><strong>{{ name }}</strong><span>{{ count }} open notice{{ count|pluralize }}</span></a>
+{% endfor %}</div>
+</section>
+<section class="home-section">
+<div class="results-heading"><h2>Latest open opportunities</h2><a href="{% url 'catalogue' %}">View all tenders</a></div>
+<div class="cards">{% for tender in latest %}{% include "tenders/card.html" %}{% empty %}
+<div class="panel"><p>No open notices have been published yet. View coverage to see which sources are being collected.</p></div>{% endfor %}</div>
+</section>
+<section class="buyer-callout"><div><h2>Need suppliers or subcontractors?</h2><p>Submit a company RFQ for review and publication.</p></div><a class="button" href="{% url 'submit' %}">Post an RFQ</a></section>
+{% endblock %}

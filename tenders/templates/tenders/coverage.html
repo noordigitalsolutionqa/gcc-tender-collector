@@ -1,0 +1,13 @@
+{% extends "tenders/base.html" %}
+{% block content %}
+<h1>Source coverage</h1>
+<p>See which publishers are configured and when the collector last fetched notices successfully.</p>
+<div class="cards">{% for country, sources in groups %}
+<section class="panel"><h2>{{ country }}</h2>
+{% for source in sources %}
+<div class="source-row"><strong>{{ source.name }}</strong>
+<p class="muted">{{ source.get_buyer_type_display }} · {% if not source.enabled %}Inactive{% elif source.latest_error %}Last import reported an issue{% elif source.last_success %}Collecting{% else %}Awaiting first import{% endif %}</p>
+{% if source.last_success %}<p>Last successful import {{ source.last_success|date:"d M Y, H:i" }} UTC</p>{% endif %}</div>
+{% empty %}<p>No sources registered yet.</p>{% endfor %}</section>
+{% endfor %}</div>
+{% endblock %}

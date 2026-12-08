@@ -1,0 +1,7 @@
+<article class="panel tender-card">
+<p class="eyebrow">{{ tender.get_country_display }} · {{ tender.get_buyer_type_display }}</p>
+<h3 dir="auto"><a href="{% url 'tender-detail' tender.pk %}">{{ tender.title }}</a></h3>
+<p class="muted" dir="auto">{{ tender.buyer }}</p>
+<p><span class="tag">{{ tender.category|default:"Unclassified" }}</span> <span class="tag">{{ tender.get_status_display }}</span></p>
+<p>{% include "tenders/closing.html" %}</p>
+</article>

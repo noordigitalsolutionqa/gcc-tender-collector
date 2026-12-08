@@ -6,14 +6,14 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, F, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .classify import CATEGORIES
-from .models import BUYERS, COUNTRIES, Bookmark, SavedSearch, Tender, VerifiedEmail
+from .models import BUYERS, COUNTRIES, Bookmark, ImportRun, SavedSearch, Source, Tender, VerifiedEmail
 
 
 def available():
@@ -54,6 +54,33 @@ class SavedSearchForm(forms.ModelForm):
     category = forms.ChoiceField(choices=SearchFilters.base_fields["category"].choices, required=False)
 
 
+def home(request):
+    open_notices = available().filter(status="open")
+    counts = {
+        row["country"]: row["total"]
+        for row in open_notices.values("country").annotate(total=Count("id"))
+    }
+    countries = [(code, name, counts.get(code, 0)) for code, name in COUNTRIES]
+    return render(request, "tenders/home.html", {
+        "countries": countries,
+        "latest": open_notices.order_by("-first_seen", "-id")[:6],
+        "form": SearchFilters(),
+    })
+
+
+def coverage(request):
+    latest = ImportRun.objects.filter(source=OuterRef("pk"), finished__isnull=False).order_by("-finished", "-pk")
+    successful = latest.filter(error="")
+    sources = Source.objects.annotate(
+        latest_run=Subquery(latest.values("finished")[:1]),
+        latest_error=Subquery(latest.values("error")[:1]),
+        last_success=Subquery(successful.values("finished")[:1]),
+    ).order_by("country", "name")
+    return render(request, "tenders/coverage.html", {
+        "groups": [(name, [source for source in sources if source.country == code]) for code, name in COUNTRIES],
+    })
+
+
 def catalogue(request):
     form = SearchFilters(request.GET if request.GET else None)
     rows = available()
@@ -63,7 +90,7 @@ def catalogue(request):
     if selected in {"open", "closed", "awarded", "cancelled"}:
         rows = rows.filter(status=selected)
     sort = request.GET.get("sort", "new")
-    order = ["deadline", "-id"] if sort == "closing" else ["-first_seen", "-id"]
+    order = [F("closing_date").asc(nulls_last=True), F("deadline").asc(nulls_last=True), "-id"] if sort == "closing" else ["-first_seen", "-id"]
     page = Paginator(rows.order_by(*order), 24).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)

@@ -1,10 +1,6 @@
 {% extends "tenders/base.html" %}
 {% block content %}
-<section class="hero">
-<p class="eyebrow">GCC PROCUREMENT</p>
-<h1>Find your next tender.</h1>
-<p>Search government tenders, corporate opportunities and private RFQs across the Gulf.</p>
-</section>
+<h1>Browse tenders</h1>
 <form class="filters" method="get">
 {{ form.as_div }}
 <label>Status<select name="status"><option value="open"{% if status == 'open' %} selected{% endif %}>Open</option><option value="all"{% if status == 'all' %} selected{% endif %}>All published</option><option value="closed"{% if status == 'closed' %} selected{% endif %}>Closed</option><option value="awarded"{% if status == 'awarded' %} selected{% endif %}>Awarded</option></select></label>
@@ -15,13 +11,7 @@
 <p class="muted">{{ page.paginator.count }} published result{{ page.paginator.count|pluralize }}</p>
 <section class="cards">
 {% for tender in page %}
-<article class="panel tender-card">
-<p class="eyebrow">{{ tender.get_country_display }} · {{ tender.get_buyer_type_display }}</p>
-<h3 dir="auto"><a href="{% url 'tender-detail' tender.pk %}">{{ tender.title }}</a></h3>
-<p class="muted" dir="auto">{{ tender.buyer }}</p>
-<p><span class="tag">{{ tender.category|default:"Unclassified" }}</span> <span class="tag">{{ tender.get_status_display }}</span></p>
-<p>{% include "tenders/closing.html" %}</p>
-</article>
+{% include "tenders/card.html" %}
 {% empty %}<div class="panel"><h3>No matching tenders</h3><p>Change your filters or select All published.</p></div>{% endfor %}
 </section>
 <div class="pagination">{% if page.has_previous %}<a href="?{{ params }}&amp;page={{ page.previous_page_number }}">Previous</a>{% endif %}{% if page.has_other_pages %} Page {{ page.number }} of {{ page.paginator.num_pages }} {% endif %}{% if page.has_next %}<a href="?{{ params }}&amp;page={{ page.next_page_number }}">Next</a>{% endif %}</div>

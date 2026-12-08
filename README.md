@@ -19,7 +19,7 @@ python manage.py createsuperuser
 python manage.py runserver 127.0.0.1:8000
 ```
 
-Open http://127.0.0.1:8000/admin/ to sign in. The public catalogue is at /. The searchable staff dashboard is at /staff/tenders/. The authenticated RFQ submission form is at /rfq/. Create a normal
+Open http://127.0.0.1:8000/admin/ to sign in. The homepage is at /, the catalogue is at /tenders/, and source coverage is at /coverage/. The searchable staff dashboard is at /staff/tenders/. The authenticated RFQ submission form is at /rfq/. Create a normal
 Django user for a buyer after verifying the company and representative. Each
 submission starts in Needs review. Staff can check it and update the status in
 admin. Use the Public field or the Publish selected reviewed tenders action in admin to
