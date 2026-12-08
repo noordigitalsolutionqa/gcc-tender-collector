@@ -158,3 +158,19 @@ const DATA_EN = [
         }
         self.assertEqual(collect(source, pages.__getitem__).counts["added"], 1)
         self.assertTrue(Tender.objects.get(reference="NEG-1").public)
+
+    def test_targeted_collection_runs_only_selected_enabled_countries(self):
+        from io import StringIO
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from django.core.management import call_command
+
+        for code, enabled in (("AE", True), ("QA", True), ("OM", True), ("QA", False)):
+            Source.objects.create(
+                name=f"{code}-{enabled}", country=code, enabled=enabled,
+                buyer_type="government", format="html", url="https://example.org/",
+                time_zone="UTC",
+            )
+        with patch("tenders.management.commands.collect_tenders.collect", return_value=SimpleNamespace(counts={}, error="")) as fetcher:
+            call_command("collect_tenders", country=["AE", "QA"], stdout=StringIO())
+        self.assertEqual([call.args[0].country for call in fetcher.call_args_list], ["AE", "QA"])

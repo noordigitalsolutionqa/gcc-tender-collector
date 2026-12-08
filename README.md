@@ -186,3 +186,18 @@ the official data asset used to render CST's public tender table and ignores
 planned projects. The verified December 2026 sample contained only historical
 notices. This source covers CST only. National Etimad coverage requires a
 separate, approved integration with the Etimad developer service.
+
+### Refresh Qatar and UAE without waiting for other sources
+
+Stop the watcher before running a manual refresh. After updating the code:
+
+```sh
+python manage.py configure_gcc_sources --auto-publish
+python manage.py collect_tenders --country QA --country AE
+python manage.py watch_tenders
+```
+
+The UAE Ministry of Finance federal opportunities source imports the publicly
+rendered first page. The Qatar Ashghal prequalification source is separate
+from Ashghal e-Tenders. For an initial visibility check, use the catalogue
+with the country selected and clear sector and keyword filters.

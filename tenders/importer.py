@@ -298,7 +298,7 @@ def save_record(source, raw, base):
     values = {
         "title": title, "buyer": field("buyer", 200) or source.name,
         "country": source.country, "buyer_type": source.buyer_type,
-        "description": description, "notice_type": field("notice_type", 40) or "Tender",
+        "description": description, "notice_type": field("notice_type", 40) or source.mapping.get("notice_type", "Tender"),
         "official_url": safe_link(base, raw.get("url"))[:1000],
         "deadline": deadline, "closing_date": closing_date, "original_deadline": original_deadline,
         "category": category, "tags": tags, "status": status,

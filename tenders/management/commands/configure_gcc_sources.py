@@ -5,6 +5,31 @@ from tenders.models import Source
 
 
 CONFIGURATIONS = [
+    ("UAE Ministry of Finance federal opportunities", "AE", "government", "Asia/Dubai",
+     "https://mof.gov.ae/en/public-finance/government-procurement/current-business-opportunities/", {
+         "rows": "tr.mof-table__row:has(a[href*='procurement.gov.ae/'])",
+         "fields": {
+             "reference": ":scope > td:nth-of-type(1)",
+             "buyer": ":scope > td:nth-of-type(2)",
+             "title": ":scope > td:nth-of-type(3)",
+             "deadline": ":scope > td:nth-of-type(5)",
+             "url": 'a[href*="procurement.gov.ae/"] @href',
+         },
+         "notice_type": "RFQ",
+         "date_formats": ["%d/%m/%Y %I:%M:%S %p"],
+     }),
+    ("Qatar Ashghal open prequalifications", "QA", "government", "Asia/Qatar",
+     "https://www.ashghal.gov.qa/en/Tenders/pages/PreqShowAll.aspx?Status=Open", {
+         "rows": 'table[id$="_grdOpenTenders"] tr:has(a[href*="TenderID="])',
+         "fields": {
+             "reference": 'a[id$="_lnkbtnTenderNo"]',
+             "title": 'span[id$="_lblTile"]',
+             "deadline": 'span[id$="_lblClosingDate"]',
+             "url": 'a[id$="_lnkbtnTenderNo"] @href',
+         },
+         "notice_type": "Prequalification",
+         "closing_date": {"pattern": r"^(\d{1,2} [A-Za-z]+ \d{4})$", "format": "%d %B %Y"},
+     }),
     ("DEWA open tenders", "AE", "state", "Asia/Dubai",
      "https://dewa.gov.ae/en/supplier/services/list-of-tender-documents", {
          "rows": ".tender-result:has(a[data-tender])",
