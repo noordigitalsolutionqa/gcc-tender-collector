@@ -174,3 +174,25 @@ const DATA_EN = [
         with patch("tenders.management.commands.collect_tenders.collect", return_value=SimpleNamespace(counts={}, error="")) as fetcher:
             call_command("collect_tenders", country=["AE", "QA"], stdout=StringIO())
         self.assertEqual([call.args[0].country for call in fetcher.call_args_list], ["AE", "QA"])
+
+    def test_uae_federal_uses_public_pager_and_deduplicates_repeated_references(self):
+        from unittest.mock import patch
+        from tenders.importer import records
+
+        source = Source(
+            url="https://example.org/opportunities", format="html",
+            mapping={"adapter": "uae_federal_public", "rows": "tr",
+                     "fields": {"reference": ":scope > td:first-child"}},
+        )
+        first = b'<table><tr><td>1</td></tr></table><div class="mof-dpp-pagination"><b class="active-page">1</b><a class="page-link" data-page="2">2</a></div>'
+        second = b'<table><tr><td>1</td></tr><tr><td>2</td></tr></table><div class="mof-dpp-pagination"><b class="active-page">2</b></div>'
+
+        def read(url, *, form=None):
+            if form:
+                self.assertEqual(url, "https://example.org/wp-admin/admin-ajax.php")
+                self.assertEqual(form["page"], 2)
+                return second
+            return first
+
+        with patch("tenders.importer.time.sleep"):
+            self.assertEqual([item["reference"] for item, _ in records(source, read)], ["1", "2"])

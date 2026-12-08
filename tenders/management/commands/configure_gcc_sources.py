@@ -7,6 +7,7 @@ from tenders.models import Source
 CONFIGURATIONS = [
     ("UAE Ministry of Finance federal opportunities", "AE", "government", "Asia/Dubai",
      "https://mof.gov.ae/en/public-finance/government-procurement/current-business-opportunities/", {
+         "adapter": "uae_federal_public",
          "rows": "tr.mof-table__row:has(a[href*='procurement.gov.ae/'])",
          "fields": {
              "reference": ":scope > td:nth-of-type(1)",

@@ -197,7 +197,7 @@ python manage.py collect_tenders --country QA --country AE
 python manage.py watch_tenders
 ```
 
-The UAE Ministry of Finance federal opportunities source imports the publicly
-rendered first page. The Qatar Ashghal prequalification source is separate
+The UAE Ministry of Finance federal opportunities source follows the publisher's public
+pagination endpoint, up to 50 pages. The Qatar Ashghal prequalification source is separate
 from Ashghal e-Tenders. For an initial visibility check, use the catalogue
 with the country selected and clear sector and keyword filters.

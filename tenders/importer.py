@@ -28,13 +28,17 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch(url, payload=None):
+def fetch(url, payload=None, *, form=None):
     if urlsplit(url).scheme != "https":
         raise ValueError("Collection requires an HTTPS source URL.")
     headers = {"User-Agent": "GCCTenderCollector/1.0"}
     if payload is not None:
         headers["Content-Type"] = "application/json; charset=utf-8"
-    request = Request(url, headers=headers, data=json.dumps(payload).encode() if payload is not None else None)
+    data = json.dumps(payload).encode() if payload is not None else None
+    if form is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        data = urlencode(form).encode()
+    request = Request(url, headers=headers, data=data)
     with build_opener(NoRedirect()).open(request, timeout=20) as response:
         data = response.read(LIMIT + 1)
     if len(data) > LIMIT:
@@ -176,10 +180,45 @@ def saudi_cst_records(source, read):
             }, source.url
 
 
+def uae_federal_records(source, read):
+    listing = BeautifulSoup(read(source.url), "html.parser")
+    seen = set()
+    for page in range(1, 51):
+        rows = listing.select(source.mapping["rows"])
+        if not rows:
+            raise ValueError(f"UAE federal listing returned no rows on page {page}.")
+        pager = listing.select_one(".mof-dpp-pagination .active-page")
+        if pager and pager.get_text(strip=True) != str(page):
+            raise ValueError("UAE federal listing returned an unexpected page.")
+        for row in rows:
+            data = html_fields(row, source.mapping["fields"])
+            reference = data.get("reference")
+            if reference and reference in seen:
+                continue
+            if reference:
+                seen.add(reference)
+            yield data, source.url
+        if not listing.select_one(f'.mof-dpp-pagination .page-link[data-page="{page + 1}"]'):
+            return
+        if page == 50:
+            raise ValueError("UAE federal listing exceeded the 50-page limit.")
+        time.sleep(1)
+        response = read(urljoin(source.url, "/wp-admin/admin-ajax.php"), form={
+            "action": "mof_dpp_fetch", "language": "en", "page": page + 1,
+            "search": "", "ministry": "", "order": "", "order_by": "",
+        })
+        listing = BeautifulSoup(response, "html.parser")
+        if not listing.select_one(".mof-dpp-pagination .active-page"):
+            raise ValueError("UAE federal endpoint did not provide a page marker.")
+
+
 def records(source, read=fetch):
     mapping = source.mapping
     if mapping.get("adapter") == "bahrain_public":
         yield from bahrain_records(source, read)
+        return
+    if mapping.get("adapter") == "uae_federal_public":
+        yield from uae_federal_records(source, read)
         return
     if mapping.get("adapter") == "saudi_cst_public":
         yield from saudi_cst_records(source, read)
