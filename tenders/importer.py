@@ -150,10 +150,39 @@ def bahrain_records(source, read):
         raise ValueError("Bahrain listing exceeded the 50-page limit.")
 
 
+def saudi_cst_records(source, read):
+    document = BeautifulSoup(read(source.url), "html.parser")
+    script = document.select_one('script[src*="/Public-competitions/PublicCompetitionsScript.js"]')
+    if not script:
+        raise ValueError("CST listing no longer links its data script.")
+    data_url = urljoin(source.url, script["src"])
+    if not same_origin(source.url, data_url):
+        raise ValueError("CST data script left the publisher origin.")
+    text = read(data_url).decode("utf-8-sig")
+    array = re.search(r"\bconst\s+DATA_EN\s*=\s*\[(.*?)^\s*\];", text, re.DOTALL | re.MULTILINE)
+    if not array:
+        raise ValueError("CST English tender dataset could not be located.")
+    # Read the public data literals used by the publisher's table. Never execute the script.
+    string_literal = r'"(?:[^"\\]|\\.)*"'
+    for item in re.finditer(r"\{((?:" + string_literal + r'|[^{}"])*?)\}', array.group(1)):
+        fields = {
+            key: json.loads(value)
+            for key, value in re.findall(r"\b(id|desc|date|note|type)\s*:\s*(" + string_literal + r")", item.group(1))
+        }
+        if fields.get("type") == "current":
+            yield {
+                "reference": fields.get("id"), "title": fields.get("desc"),
+                "deadline": fields.get("date"), "description": fields.get("note"),
+            }, source.url
+
+
 def records(source, read=fetch):
     mapping = source.mapping
     if mapping.get("adapter") == "bahrain_public":
         yield from bahrain_records(source, read)
+        return
+    if mapping.get("adapter") == "saudi_cst_public":
+        yield from saudi_cst_records(source, read)
         return
     url = source.url
     seen = set()

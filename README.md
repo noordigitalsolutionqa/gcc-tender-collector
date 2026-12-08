@@ -180,3 +180,9 @@ they are returned again. The importer never invents a closing time. Private
 submissions still require staff review. Run configure_gcc_sources without the
 flag to disable new automatic publication for these sources. Already published
 records can be removed from the public catalogue in admin.
+
+The GCC configuration also enables **Saudi CST public competitions**. This reads
+the official data asset used to render CST's public tender table and ignores
+planned projects. The verified December 2026 sample contained only historical
+notices. This source covers CST only. National Etimad coverage requires a
+separate, approved integration with the Etimad developer service.

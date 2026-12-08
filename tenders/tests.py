@@ -139,3 +139,22 @@ class AutomaticPublicationTests(TestCase):
         self.assertEqual(opened.closing_date.isoformat(), "2090-12-21")
         self.assertFalse(Tender.objects.get(reference="PAST").public)
         self.assertFalse(Tender.objects.get(reference="UNKNOWN").public)
+
+    def test_cst_reads_official_data_literals_and_skips_project_plans(self):
+        source = Source.objects.create(
+            name="CST", country="SA", buyer_type="government", format="html",
+            url="https://www.cst.gov.sa/en/about/public-competitions", time_zone="Asia/Riyadh",
+            mapping={"adapter": "saudi_cst_public", "date_formats": ["%d/%m/%Y %I:%M %p"],
+                     "auto_publish": True},
+        )
+        pages = {
+            source.url: b'<script src="/Public-competitions/PublicCompetitionsScript.js"></script>',
+            "https://www.cst.gov.sa/Public-competitions/PublicCompetitionsScript.js": b"""
+const DATA_EN = [
+    {id: "NEG-1", desc: "Maintenance", date: "03/12/2090 11:00 PM", type: "current",},
+    {id: "PLAN-1", desc: "Future project", date: "Q2", type: "planned",},
+];
+""",
+        }
+        self.assertEqual(collect(source, pages.__getitem__).counts["added"], 1)
+        self.assertTrue(Tender.objects.get(reference="NEG-1").public)

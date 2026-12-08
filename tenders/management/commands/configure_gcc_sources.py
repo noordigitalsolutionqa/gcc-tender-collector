@@ -33,6 +33,12 @@ CONFIGURATIONS = [
          "adapter": "bahrain_public",
          "closing_date": {"pattern": r"^(\d{1,2} [A-Za-z]{3},\s*\d{4})$", "format": "%d %b,%Y"},
      }),
+    ("Saudi CST public competitions", "SA", "government", "Asia/Riyadh",
+     "https://www.cst.gov.sa/en/about/public-competitions", {
+         "adapter": "saudi_cst_public",
+         "date_formats": ["%d/%m/%Y %I:%M %p"],
+         "closing_date": {"pattern": r"^(\d{1,2}/\d{1,2}/\d{4})$", "format": "%d/%m/%Y"},
+     }),
     ("Kuwait Housing Authority", "KW", "government", "Asia/Kuwait",
      "https://www.pahw.gov.kw/Tenders_arabic", {
          "rows": ".tenderContainer:has(.tender_status)",
