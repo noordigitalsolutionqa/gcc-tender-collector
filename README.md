@@ -209,3 +209,7 @@ closing dates without a confirmed time. Dhofar uses the university's published
 table and its stable notice identifiers. Historical notices stay out of the
 open catalogue. Nama Water Services, Port of Duqm, and Qatar KAHRAMAA are
 tracked as leads. Their import mappings are not enabled.
+
+Qatar Ashghal manual tenders are monitored separately. When the publisher
+explicitly reports no open manual tenders, the import logs a successful
+zero-notice check. Unexpected pages still count as import errors.

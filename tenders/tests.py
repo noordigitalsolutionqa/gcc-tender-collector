@@ -226,3 +226,14 @@ const DATA_EN = [
         self.assertTrue(tender.public)
         self.assertIsNone(tender.deadline)
         self.assertEqual(tender.closing_date.isoformat(), "2090-12-21")
+
+    def test_explicit_empty_listing_succeeds_but_missing_markup_stays_an_error(self):
+        source = Source.objects.create(
+            name="Manual tenders example", country="QA", buyer_type="government",
+            format="html", url="https://example.org/manual", time_zone="Asia/Qatar",
+            mapping={"rows": ".open .notice", "fields": {"title": "p"},
+                     "empty_listing": {"selector": ".open .no-results", "text": "No search results found"}},
+        )
+        empty = b'<div class="open"><p class="no-results">No search results found</p></div>'
+        self.assertFalse(collect(source, lambda url: empty).error)
+        self.assertTrue(collect(source, lambda url: b"<h1>Unrelated page</h1>").error)

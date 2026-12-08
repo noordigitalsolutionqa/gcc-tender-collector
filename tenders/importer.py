@@ -23,6 +23,10 @@ FIELDS = ("reference", "title", "buyer", "description", "deadline", "status", "n
 LIMIT = 8 * 1024 * 1024
 
 
+class NoOpenNotices(Exception):
+    pass
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -294,7 +298,13 @@ def records(source, read=fetch):
             next_url = json_field(payload, mapping["next"]) if mapping.get("next") else None
         else:
             soup = BeautifulSoup(data, "html.parser")
-            for row in soup.select(mapping["rows"]):
+            rows = soup.select(mapping["rows"])
+            empty = mapping.get("empty_listing")
+            if page_number == 1 and not rows and empty:
+                marker = soup.select_one(empty["selector"])
+                if marker and marker.get_text(" ", strip=True) == empty["text"]:
+                    raise NoOpenNotices
+            for row in rows:
                 record = html_fields(row, mapping["fields"])
                 if (mapping.get("detail_fields") or mapping.get("pdf_patterns")) and record.get("url"):
                     detail_url = safe_link(url, record["url"])
@@ -424,6 +434,8 @@ def collect(source, read=fetch):
             counts[save_record(source, raw, page)] += 1
         if sum(counts.values()) == counts["rejected"]:
             run.error = "No usable notices found. Check the listing, mapping, and source availability."
+    except NoOpenNotices:
+        pass
     except Exception as exc:
         run.error = f"{type(exc).__name__}: {exc}"[:1500]
     finally:

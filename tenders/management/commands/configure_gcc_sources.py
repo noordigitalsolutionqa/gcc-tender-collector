@@ -35,6 +35,21 @@ CONFIGURATIONS = [
          "notice_type": "RFQ",
          "date_formats": ["%d/%m/%Y %I:%M:%S %p"],
      }),
+    ("Qatar Ashghal manual tenders", "QA", "government", "Asia/Qatar",
+     "https://www.ashghal.gov.qa/en/Tenders/Pages/Tenderdefault.aspx", {
+         "rows": 'table[id*="_OpenTenderGrid_"] tr:has(a[href*="TenderID="])',
+         "fields": {
+             "reference": 'a[id$="_lnkbtnTenderNo"]',
+             "title": 'span[id$="_lblTile"]',
+             "deadline": 'span[id$="_lblClosingDate"]',
+             "url": 'a[id$="_lnkbtnTenderNo"] @href',
+         },
+         "closing_date": {"pattern": r"^(\d{1,2} [A-Za-z]+ \d{4})$", "format": "%d %B %Y"},
+         "empty_listing": {
+             "selector": 'table[id*="_OpenTenderGrid_"] td[colspan="7"] center',
+             "text": "No search results found",
+         },
+     }),
     ("Qatar Ashghal open prequalifications", "QA", "government", "Asia/Qatar",
      "https://www.ashghal.gov.qa/en/Tenders/pages/PreqShowAll.aspx?Status=Open", {
          "rows": 'table[id$="_grdOpenTenders"] tr:has(a[href*="TenderID="])',
