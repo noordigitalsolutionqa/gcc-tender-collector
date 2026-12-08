@@ -185,9 +185,12 @@ def uae_federal_records(source, read):
     seen = set()
     for page in range(1, 51):
         rows = listing.select(source.mapping["rows"])
-        if not rows:
-            raise ValueError(f"UAE federal listing returned no rows on page {page}.")
         pager = listing.select_one(".mof-dpp-pagination .active-page")
+        next_page = listing.select_one(f'.mof-dpp-pagination .page-link[data-page="{page + 1}"]')
+        if not rows:
+            if page > 1 and pager and pager.get_text(strip=True) == str(page) and not next_page and listing.select_one(".mof-dpp-table table"):
+                return
+            raise ValueError(f"UAE federal listing returned no rows on page {page}.")
         if pager and pager.get_text(strip=True) != str(page):
             raise ValueError("UAE federal listing returned an unexpected page.")
         for row in rows:
@@ -198,7 +201,7 @@ def uae_federal_records(source, read):
             if reference:
                 seen.add(reference)
             yield data, source.url
-        if not listing.select_one(f'.mof-dpp-pagination .page-link[data-page="{page + 1}"]'):
+        if not next_page:
             return
         if page == 50:
             raise ValueError("UAE federal listing exceeded the 50-page limit.")
